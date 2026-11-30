@@ -28,4 +28,4 @@ jobs:
       deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SonarSource/ci-github-actions/check-sca@dbb67125fd1079332320dd80d4423e7a5ee58ecc # particular commit on master
+      - uses: SonarSource/ci-github-actions/check-sca@7ddbe1d7df905d6db737783979bc1241a1fe5b13 # particular commit on master
