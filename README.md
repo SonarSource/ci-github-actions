@@ -1285,7 +1285,7 @@ jobs:
 
 | Environment Variable | Description                | Default |
 |----------------------|----------------------------|---------|
-| `SQ_SCANNER_VERSION` | SonarQube scanner version. | '4.3.0' |
+| `SQ_SCANNER_VERSION` | SonarQube scanner version. | '5.1.0' |
 
 See also [`config-npm`](#config-npm) input environment variables.
 
@@ -1408,7 +1408,7 @@ jobs:
 | Environment Variable | Description                                                                          | Default |
 |----------------------|--------------------------------------------------------------------------------------|---------|
 | `BUILD_NUMBER`       | If present, it will be reused by the [`get-build-number`](#get-build-number) action. |         |
-| `SQ_SCANNER_VERSION` | SonarQube scanner version.                                                           | '4.3.0' |
+| `SQ_SCANNER_VERSION` | SonarQube scanner version.                                                           | '5.1.0' |
 
 ### Inputs
 

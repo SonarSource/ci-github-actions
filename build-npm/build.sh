@@ -32,7 +32,7 @@
 # - DEPLOY: Whether to deploy (default: true)
 # - DEPLOY_PULL_REQUEST: Whether to deploy pull request artifacts (default: false)
 # - SKIP_TESTS: Whether to skip running tests (default: false)
-# - SQ_SCANNER_VERSION: Version of sonarqube-scanner to use (default: 4.3.0)
+# - SQ_SCANNER_VERSION: Version of sonarqube-scanner to use (default: 5.1.0)
 
 # shellcheck source-path=SCRIPTDIR
 
@@ -48,7 +48,7 @@ if [[ "${DEPLOY:=true}" != "false" && "$RUN_SHADOW_SCANS" != "true" ]]; then
   : "${ARTIFACTORY_DEPLOY_ACCESS_TOKEN:?}"
 fi
 require_sonar_env
-: "${SKIP_TESTS:=false}" "${BUILD_NAME:?}" "${PROJECT_VERSION:?}" "${CURRENT_VERSION:?}" "${SQ_SCANNER_VERSION:=4.3.0}"
+: "${SKIP_TESTS:=false}" "${BUILD_NAME:?}" "${PROJECT_VERSION:?}" "${CURRENT_VERSION:?}" "${SQ_SCANNER_VERSION:=5.1.0}"
 export DEPLOY DEPLOY_PULL_REQUEST SKIP_TESTS SQ_SCANNER_VERSION
 
 git_fetch_unshallow() {
