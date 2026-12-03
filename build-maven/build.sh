@@ -36,7 +36,7 @@
 # - SKIP_BUILD: If true, run Sonar analysis using existing target/ output without compiling,
 #   testing or deploying (default: false)
 # - SONAR_SCANNER_JAVA_OPTS: JVM options for SonarQube scanner (e.g. -Xmx512m)
-# - SCANNER_VERSION: SonarQube Maven plugin version (default: 5.6.0.6792)
+# - SCANNER_VERSION: SonarQube Maven plugin version (default: 5.9.0.7382)
 # - USER_MAVEN_ARGS: Additional arguments to pass to Maven
 # shellcheck source-path=SCRIPTDIR
 
@@ -66,7 +66,7 @@ readonly DEPLOYED_OUTPUT_KEY="deployed"
 export BUILD_ID=$BUILD_NUMBER
 
 # SonarQube parameters
-: "${SCANNER_VERSION:=5.6.0.6792}"
+: "${SCANNER_VERSION:=5.9.0.7382}"
 readonly SONAR_GOAL="org.sonarsource.scanner.maven:sonar-maven-plugin:${SCANNER_VERSION}:sonar"
 
 # CALLBACK IMPLEMENTATION: SonarQube scanner execution
