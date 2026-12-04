@@ -558,3 +558,16 @@ Describe 'build_poetry()'
     End
   End
 End
+
+Describe 'build-poetry Poetry dependency constraints'
+  It 'constrains filelock below 4.2.11'
+    When run command cat build-poetry/poetry-constraints.txt
+    The output should equal "filelock<4.2.11"
+  End
+
+  It 'points uv and pip at the constraints file from mise.local.toml'
+    When run command grep -E '^(UV|PIP)_CONSTRAINT = ' build-poetry/mise.local.toml
+    The line 1 should equal 'UV_CONSTRAINT = "{{ env.ACTION_PATH_BUILD_POETRY }}/poetry-constraints.txt"'
+    The line 2 should equal 'PIP_CONSTRAINT = "{{ env.ACTION_PATH_BUILD_POETRY }}/poetry-constraints.txt"'
+  End
+End
