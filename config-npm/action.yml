@@ -88,6 +88,7 @@ runs:
       if: steps.config-npm-completed.outputs.skip != 'true'
       with:
         version: 2026.3.7
+        cache: false
 
     - uses: SonarSource/vault-action-wrapper@881045d830534a70ec3c7c275fa3714412c8ff6e # 3.6.1
       if: steps.config-npm-completed.outputs.skip != 'true'
