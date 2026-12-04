@@ -35,7 +35,7 @@
 # - DEPLOY_PULL_REQUEST: Whether to deploy pull request artifacts (default: false)
 # - SKIP_BUILD: If true, run Sonar analysis using existing target/ output without compiling,
 #   testing or deploying (default: false)
-# - SONAR_SCANNER_JAVA_OPTS: JVM options for SonarQube scanner (e.g. -Xmx512m)
+# - SONAR_SCANNER_JAVA_OPTS: JVM options for the SonarQube scanner. The action appends -XX:-UseBASE64Intrinsics.
 # - SCANNER_VERSION: SonarQube Maven plugin version (default: 5.9.0.7382)
 # - USER_MAVEN_ARGS: Additional arguments to pass to Maven
 # shellcheck source-path=SCRIPTDIR
