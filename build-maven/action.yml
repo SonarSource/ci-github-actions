@@ -27,6 +27,7 @@ inputs:
     default: ''
   scanner-java-opts:
     description: Additional Java options for the Sonar scanner (`SONAR_SCANNER_JAVA_OPTS`).
+      `-XX:-UseBASE64Intrinsics` is always appended.
     default: -Xmx512m
   sonar-platform:
     description: SonarQube primary platform (next, sqc-eu, sqc-us, or none). Use 'none' to skip sonar scans.
@@ -219,7 +220,8 @@ runs:
         DEPLOY_PULL_REQUEST: ${{ inputs.deploy-pull-request }}
         SKIP_BUILD: ${{ inputs.skip-build }}
         USER_MAVEN_ARGS: ${{ steps.params.outputs.USER_MAVEN_ARGS }}
-        SONAR_SCANNER_JAVA_OPTS: ${{ inputs.scanner-java-opts }}
+        # Callers replace scanner-java-opts, so the workaround cannot live only in the default.
+        SONAR_SCANNER_JAVA_OPTS: '${{ inputs.scanner-java-opts }} -XX:-UseBASE64Intrinsics'
         SONAR_PLATFORM: ${{ inputs.sonar-platform }}
         RUN_SHADOW_SCANS: ${{ inputs.run-shadow-scans }}
         ARTIFACTORY_DEPLOY_REPO: ${{ steps.params.outputs.ARTIFACTORY_DEPLOY_REPO }}
