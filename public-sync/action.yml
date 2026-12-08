@@ -1,0 +1,53 @@
+---
+name: Public Sync
+description: Sync the public part of a private repository to its public mirror with Copybara
+inputs:
+  config:
+    description: Path to the Copybara configuration, relative to the repository root (e.g. `.github/copybara/copy.bara.sky`).
+    required: true
+  workflow:
+    description: Name of the Copybara workflow to run.
+    default: default
+  copybara-options:
+    description: Extra Copybara options, e.g. `--force --last-rev <sha>` for a first sync.
+    default: ''
+outputs:
+  changed:
+    description: '`true` if changes were pushed to the public repository, `false` if there was nothing to sync.'
+    value: ${{ steps.sync.outputs.changed }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+      env:
+        MISE_CEILING_PATHS: ${{ github.action_path }}
+      with:
+        version: 2026.11.16
+        working_directory: ${{ github.action_path }}/mise
+        cache_key_prefix: public-sync
+    - uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+      id: secrets
+      with:
+        secrets: |
+          development/github/token/{REPO_OWNER_NAME_DASH}-public-sync token | GITHUB_TOKEN;
+    - name: Sync to the public repository
+      id: sync
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ steps.secrets.outputs.vault && fromJSON(steps.secrets.outputs.vault).GITHUB_TOKEN || '' }}
+        GH_TOKEN: ${{ github.token }}
+        MISE_CEILING_PATHS: ${{ github.action_path }}
+        MISE_TRUSTED_CONFIG_PATHS: ${{ github.action_path }}/mise
+        COPYBARA_CONFIG: ${{ inputs.config }}
+        COPYBARA_WORKFLOW: ${{ inputs.workflow }}
+        COPYBARA_OPTIONS: ${{ inputs.copybara-options }}
+      run: |
+        tools="${{ github.action_path }}/mise"
+        COPYBARA_JAR="$(mise -C "$tools" where github:google/copybara)/copybara_deploy.jar" \
+          JAVA_HOME="$(mise -C "$tools" where java)" \
+          "${{ github.action_path }}/public-sync.sh"

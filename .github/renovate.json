@@ -1,4 +1,23 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>SonarSource/renovate-config:dev-infra-squad"]
+  "extends": [
+    "github>SonarSource/renovate-config:dev-infra-squad"
+  ],
+  "enabledManagers": [
+    "custom.regex",
+    "dockerfile",
+    "github-actions",
+    "helmfile",
+    "maven",
+    "npm",
+    "pipenv",
+    "poetry",
+    "terraform",
+    "mise"
+  ],
+  "mise": {
+    "managerFilePatterns": [
+      "/(^|/)public-sync/mise/mise\\.toml$/"
+    ]
+  }
 }

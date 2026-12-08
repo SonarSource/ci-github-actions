@@ -30,6 +30,7 @@ These badges show the status of workflows in dummy repositories that use (or sho
 [![Build](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/build.yml)
 [![Unified Dogfooding scans](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/unified-dogfooding.yml/badge.svg?branch=master)](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/unified-dogfooding.yml)
 [![pre-commit](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/pre-commit.yml/badge.svg?branch=master)](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/pre-commit.yml)
+[![Public Sync](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/public-sync.yml/badge.svg?branch=master)](https://github.com/SonarSource/sonar-dummy-maven-enterprise/actions/workflows/public-sync.yml)
 
 ### sonar-dummy-python-oss (Python)
 
@@ -67,6 +68,7 @@ These badges show the status of workflows in dummy repositories that use (or sho
 - [`check-sca`](#check-sca)
 - [`update-release-channel`](#update-release-channel)
 - [`report-ci-metrics`](#report-ci-metrics)
+- [`public-sync`](#public-sync)
 
 ## Resolving through the JFrog Edge
 
@@ -2242,6 +2244,118 @@ jobs:
   persisted store, so trend availability is bounded by Actions log retention.
 
 ---
+
+## `public-sync`
+
+This action syncs the public part of a private repository to its public mirror with [Copybara](https://github.com/google/copybara),
+e.g. `sonar-iac-enterprise` to `sonar-iac`. It is the standard for private to public mirrors; `public-git-sync` is deprecated.
+
+The action works the same whether the private and public repositories are in the same GitHub organization or not:
+
+- It checks out the private repository with full history and reads it from that checkout. Each GitHub URL of the Copybara
+  configuration is resolved with the GitHub API, which follows transfers and renames, and the URLs whose repository ID is the one
+  of this repository are rewritten to the checkout with git `insteadOf`. For example, `https://github.com/SonarSource/<repo>.git`
+  still matches after a transfer to `Sonar-Private`, while the public mirror does not. The private repository needs no extra
+  token, and the configuration needs no change when the repository moves or is renamed.
+- The action fails before running Copybara if no URL of the configuration resolves to this repository.
+
+The Vault `public-sync` token is only used to push to the public mirror. The git settings and credentials are written to a
+temporary directory removed at the end of the step; the runner's global git configuration is not changed.
+
+Java 25 (required by current Copybara) and the Copybara jar are installed with mise through
+[`mise-action-wrapper`](https://github.com/SonarSource/mise-action-wrapper), from
+[`public-sync/mise/mise.toml`](public-sync/mise/mise.toml) and its lock file
+[`public-sync/mise/mise.lock`](public-sync/mise/mise.lock). The lock file pins the SHA-256 of each download, and mise fails the
+install on a mismatch. Copybara uses the `github:` backend rather than `ubi:`, because mise records checksums for `github:` tools
+in the lock file. Renovate updates both files in the same pull request, and the wrapper caches the installation in S3.
+
+Unlike `config-npm`, which moves the caller's mise files aside while it runs, the mise files of this action live in their own
+`public-sync/mise/` folder, and the action limits mise to that folder (`MISE_CEILING_PATHS`). mise then reads neither the
+caller's configuration nor this repository's, and the caller's files are never moved, so a failed step cannot leave them
+displaced.
+
+Copybara exit code 4 (nothing to sync) is a success, with output `changed=false`.
+
+### Requirements
+
+#### Required GitHub Permissions
+
+- `id-token: write`
+- `contents: read`
+
+#### Required Vault Permissions
+
+- `private-reader` (or `public-reader` for a public repository): Artifactory role, required by `mise-action-wrapper` to configure
+  Repox for mise.
+- `public-sync`: custom GitHub token on the organization of the **public** repository, with `contents: write` and
+  `workflows: write` on the public repository. When the private repository is in another organization, set `organization` to the
+  public repository's organization:
+
+```yaml
+customs:
+  - suffix: public-sync
+    description: sync sonar-iac-enterprise to sonar-iac
+    organization: SonarSource
+    repositories: [sonar-iac]
+    permissions:
+      contents: write
+      workflows: write
+```
+
+#### Other Dependencies
+
+- A Copybara configuration in the repository whose origin is an HTTPS URL of this repository, current or from before a transfer
+  or rename, as a string literal or a top-level constant (e.g. `privateUrl = "https://github.com/SonarSource/<repo>.git"`).
+- The action sets up Java 25 with mise, which also sets `JAVA_HOME` and `PATH` for the next steps of the job.
+
+### Usage
+
+```yaml
+name: Public Sync
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  public-sync:
+    runs-on: sonar-xs
+    permissions:
+      id-token: write
+      contents: read
+    concurrency:
+      group: public-sync
+      cancel-in-progress: false
+    steps:
+      - uses: SonarSource/ci-github-actions/public-sync@v2
+        with:
+          config: .github/copybara/copy.bara.sky
+```
+
+**First sync to an existing public repository.** When the public repository has no `GitOrigin-RevId` label from Copybara yet,
+start from the private commit it currently matches:
+
+```yaml
+      - uses: SonarSource/ci-github-actions/public-sync@v2
+        with:
+          config: .github/copybara/copy.bara.sky
+          copybara-options: --force --last-rev 0123456789abcdef0123456789abcdef01234567
+```
+
+### Inputs
+
+| Input              | Description                                                                                                            | Default   |
+|--------------------|------------------------------------------------------------------------------------------------------------------------|-----------|
+| `config`           | Path to the Copybara configuration, relative to the repository root (e.g. `.github/copybara/copy.bara.sky`). Required. | -         |
+| `workflow`         | Name of the Copybara workflow to run.                                                                                  | `default` |
+| `copybara-options` | Extra Copybara options, e.g. `--force --last-rev <sha>` for a first sync.                                              | (empty)   |
+
+### Outputs
+
+| Output    | Description                                                                                   |
+|-----------|-----------------------------------------------------------------------------------------------|
+| `changed` | `true` if changes were pushed to the public repository, `false` if there was nothing to sync. |
 
 ## Deployment Strategy
 

@@ -1,0 +1,3 @@
+[tools]
+java = "corretto-25"
+"github:google/copybara" = { version = "v20261116", asset_pattern = "copybara_deploy.jar" }
