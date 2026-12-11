@@ -401,6 +401,25 @@ Describe 'gradle_build'
     rm -f gradle-mock gradle.properties
   End
 
+  It 'passes the resolve URL to gradle when deploy is false'
+    export SONAR_PLATFORM="none" GRADLE_ARGS="" DEPLOY="false"
+    export ARTIFACTORY_URL="https://deploy.repox" ARTIFACTORY_RESOLVE_URL="https://edge.repox"
+    echo "version=1.0-SNAPSHOT" > gradle.properties
+    echo '#!/bin/bash' > gradle-mock
+    # shellcheck disable=SC2016
+    echo 'echo "Gradle URL=$ARTIFACTORY_URL"' >> gradle-mock
+    chmod +x gradle-mock
+    export GRADLE_CMD="./gradle-mock"
+    Mock get_build_type
+      echo "regular build"
+    End
+
+    When call gradle_build
+    The output should include "Gradle URL=https://edge.repox"
+
+    rm -f gradle-mock gradle.properties
+  End
+
   It 'calls gradle_build_and_analyze directly for dogfood branch (no sonar)'
     export GITHUB_REF_NAME="dogfood-on-main"
     export SONAR_PLATFORM="next"

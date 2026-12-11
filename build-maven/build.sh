@@ -213,6 +213,8 @@ build_maven() {
     echo "Skipping git fetch (Sonar analysis disabled)"
   fi
 
+  should_deploy 2>/dev/null || export ARTIFACTORY_URL="${ARTIFACTORY_RESOLVE_URL:-$ARTIFACTORY_URL}"
+
   if [[ "$SKIP_BUILD" != "true" ]]; then
     build_and_deploy "$@"
   else

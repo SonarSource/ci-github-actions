@@ -198,6 +198,7 @@ gradle_build_and_analyze() {
   local gradle_args
   read -ra gradle_args <<< "$(build_gradle_args)"
   echo "Gradle command: $GRADLE_CMD ${gradle_args[*]}"
+  should_deploy 2>/dev/null || export ARTIFACTORY_URL="${ARTIFACTORY_RESOLVE_URL:-${ARTIFACTORY_URL:-}}"
   "$GRADLE_CMD" "${gradle_args[@]}"
   if should_deploy; then
     echo "deployed=true" >> "$GITHUB_OUTPUT"

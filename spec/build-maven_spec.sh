@@ -81,6 +81,37 @@ End
 
 Include build-maven/build.sh
 
+Describe 'build.sh ARTIFACTORY_URL'
+  export ARTIFACTORY_RESOLVE_URL="https://dummy.edge/artifactory"
+  Mock check_settings_xml
+    true
+  End
+  Mock mvn
+    echo "mvn URL=$ARTIFACTORY_URL"
+  End
+
+  It 'keeps the deploy URL when the build deploys'
+    export DEPLOY="true"
+    export GITHUB_REF_NAME="def_main"
+    When call build_maven
+    The output should include "mvn URL=https://dummy.repox"
+  End
+
+  It 'uses the resolve URL when deploy is false'
+    export DEPLOY="false"
+    export GITHUB_REF_NAME="def_main"
+    When call build_maven
+    The output should include "mvn URL=https://dummy.edge/artifactory"
+  End
+
+  It 'uses the resolve URL when the run does not deploy'
+    export DEPLOY="true"
+    export GITHUB_REF_NAME="a-branch"
+    When call build_maven
+    The output should include "mvn URL=https://dummy.edge/artifactory"
+  End
+End
+
 Describe 'build.sh'
   It 'runs build_maven()'
     Mock check_settings_xml

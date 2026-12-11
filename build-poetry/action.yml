@@ -166,6 +166,7 @@ runs:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 
         ARTIFACTORY_URL: https://repox.jfrog.io/artifactory
+        ARTIFACTORY_RESOLVE_URL: ${{ format('{0}/artifactory', inputs.repox-url) }}
         DEPLOY: ${{ inputs.deploy }}
         DEPLOY_PULL_REQUEST: ${{ inputs.deploy-pull-request }}
         ARTIFACTORY_DEPLOY_REPO: ${{ inputs.artifactory-deploy-repo != '' && inputs.artifactory-deploy-repo ||

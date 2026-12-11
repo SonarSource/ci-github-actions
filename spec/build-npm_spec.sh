@@ -385,6 +385,23 @@ Describe 'get_build_config()'
     The variable BUILD_ENABLE_DEPLOY should equal "true"
     The variable BUILD_ENABLE_SONAR should equal "true"
   End
+
+  It 'keeps the deploy URL when the build deploys'
+    export GITHUB_REF_NAME="main" DEFAULT_BRANCH="main" GITHUB_EVENT_NAME="push" RUN_SHADOW_SCANS="false"
+    export ARTIFACTORY_URL="https://deploy.repox" ARTIFACTORY_RESOLVE_URL="https://edge.repox"
+    When call get_build_config
+    The output should include "Building main branch"
+    The variable ARTIFACTORY_URL should equal "https://deploy.repox"
+  End
+
+  It 'uses the resolve URL when the build does not deploy'
+    export GITHUB_REF_NAME="main" DEFAULT_BRANCH="main" GITHUB_EVENT_NAME="push" RUN_SHADOW_SCANS="true"
+    export ARTIFACTORY_URL="https://deploy.repox" ARTIFACTORY_RESOLVE_URL="https://edge.repox"
+    When call get_build_config
+    The output should include "Building main branch"
+    The stderr should include "Deployment disabled"
+    The variable ARTIFACTORY_URL should equal "https://edge.repox"
+  End
 End
 
 Describe 'build_npm()'
