@@ -2453,8 +2453,8 @@ improvements, fixes, documentation, and **breaking changes**).
 
     Semantic versioning is crucial for clear communication of the changes in each release:
 
-    - Increase the **patch** number for **bug fixes**, **improvements**, and **documentation updates**,
-    - Increase the **minor** number for **new features**,
+    - Increase the **patch** number for **bug fixes**, **improvements**, and **documentation updates**.
+    - Increase the **minor** number for **new features**.
     - Increase the **major** number for **breaking changes**.
 
     Edit the generated release notes to curate the highlights and key fixes. Make sure that the notes are clear and informative.
