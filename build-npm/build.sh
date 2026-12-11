@@ -184,6 +184,7 @@ get_build_config() {
   # Export the configuration for use by run_standard_pipeline
   export BUILD_ENABLE_SONAR="$enable_sonar"
   export BUILD_ENABLE_DEPLOY="$enable_deploy"
+  [[ "$enable_deploy" = "true" ]] || export ARTIFACTORY_URL="${ARTIFACTORY_RESOLVE_URL:-$ARTIFACTORY_URL}"
   export BUILD_SONAR_ARGS="${sonar_args[*]:-}"
 }
 

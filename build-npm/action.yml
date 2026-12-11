@@ -179,6 +179,7 @@ runs:
         BUILD_NAME: ${{ inputs.build-name || github.event.repository.name }}
 
         ARTIFACTORY_URL: https://repox.jfrog.io/artifactory
+        ARTIFACTORY_RESOLVE_URL: ${{ format('{0}/artifactory', inputs.repox-url) }}
         ARTIFACTORY_DEPLOY_REPO: ${{ inputs.artifactory-deploy-repo != '' && inputs.artifactory-deploy-repo ||
           (github.event.repository.visibility == 'public' && 'sonarsource-npm-public-qa' || 'sonarsource-npm-private-qa') }}
         # yamllint disable rule:line-length

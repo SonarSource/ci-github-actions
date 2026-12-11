@@ -227,6 +227,7 @@ get_build_config() {
   # Export the configuration for use by build_poetry
   export BUILD_ENABLE_SONAR="$enable_sonar"
   export BUILD_ENABLE_DEPLOY="$enable_deploy"
+  [[ "$enable_deploy" = "true" ]] || export ARTIFACTORY_URL="${ARTIFACTORY_RESOLVE_URL:-$ARTIFACTORY_URL}"
   if [[ "$enable_deploy" = "true" ]]; then
     echo "deployed=true" >> "$GITHUB_OUTPUT"
   fi

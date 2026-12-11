@@ -417,6 +417,24 @@ Describe 'build_poetry()'
     The variable BUILD_ENABLE_DEPLOY should equal "false"
   End
 
+  It 'uses the resolve URL when the build does not deploy'
+    export GITHUB_REF_NAME="gh-readonly-queue/123"
+    export ARTIFACTORY_URL="https://deploy.repox" ARTIFACTORY_RESOLVE_URL="https://edge.repox"
+
+    When call build_poetry
+    The output should include "Build other branch"
+    The variable ARTIFACTORY_URL should equal "https://edge.repox"
+  End
+
+  It 'keeps the deploy URL when the build deploys'
+    export GITHUB_REF_NAME="main" PULL_REQUEST="" RUN_SHADOW_SCANS="false"
+    export ARTIFACTORY_URL="https://deploy.repox" ARTIFACTORY_RESOLVE_URL="https://edge.repox"
+
+    When call build_poetry
+    The output should include "Building main branch"
+    The variable ARTIFACTORY_URL should equal "https://deploy.repox"
+  End
+
   It 'runs shadow scans on all platforms when RUN_SHADOW_SCANS is true'
     export PULL_REQUEST=""
     export GITHUB_REF_NAME="main"
