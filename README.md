@@ -59,6 +59,7 @@ These badges show the status of workflows in dummy repositories that use (or sho
 - [`build-npm`](#build-npm)
 - [`build-yarn`](#build-yarn)
 - [`config-pip`](#config-pip)
+- [`config-go`](#config-go)
 - [`config-uv`](#config-uv)
 - [`config-bun`](#config-bun)
 - [`config-nuget`](#config-nuget)
@@ -1549,6 +1550,53 @@ If you're currently using `SonarSource/sonarqube-cloud-github-actions/configure-
 ```
 
 Both actions produce the same configuration and are functionally equivalent.
+
+---
+
+## `config-go`
+
+Configure Go to resolve modules through the internal JFrog Artifactory registry (Repox) instead of the public Go proxy.
+
+The action reads the read-only Repox credentials from Vault and exports `GOPROXY` for the following steps, without a `direct`
+fallback. `GOSUMDB` is left at its default value. Run it after `actions/setup-go` and
+before any `go` command.
+
+### Requirements
+
+#### Required GitHub Permissions
+
+- `id-token: write`
+- `contents: read` for `actions/checkout`
+
+#### Required Vault Permissions
+
+- `public-reader` or `private-reader`: Artifactory role for reading dependencies.
+
+### Usage
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+steps:
+  - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+  - uses: actions/setup-go@v6
+  - uses: SonarSource/ci-github-actions/config-go@v1
+  - run: go test ./...
+```
+
+### Inputs
+
+| Input                     | Description                                     | Default                                                                                |
+| ------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `artifactory-reader-role` | Suffix for the Artifactory reader role in Vault | `private-reader` for private repositories, and `public-reader` for public repositories |
+| `repox-url`               | URL for Repox used to resolve dependencies      | SaaS on GitHub-hosted runners and the production Edge on self-hosted runners           |
+
+### Environment variables
+
+| Variable  | Description                                                                |
+| --------- | -------------------------------------------------------------------------- |
+| `GOPROXY` | Repox Go repository URL with credentials, exported for the following steps |
 
 ---
 
