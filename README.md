@@ -1581,7 +1581,7 @@ permissions:
 steps:
   - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
   - uses: actions/setup-go@v6
-  - uses: SonarSource/ci-github-actions/config-go@v1
+  - uses: SonarSource/ci-github-actions/config-go@v2
   - run: go test ./...
 ```
 
@@ -1591,6 +1591,9 @@ steps:
 | ------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `artifactory-reader-role` | Suffix for the Artifactory reader role in Vault | `private-reader` for private repositories, and `public-reader` for public repositories |
 | `repox-url`               | URL for Repox used to resolve dependencies      | SaaS on GitHub-hosted runners and the production Edge on self-hosted runners           |
+
+On self-hosted runners, the default is the production Edge, whose Go repository currently serves only content already cached on SaaS;
+pass `repox-url: https://repox.jfrog.io` to resolve all modules.
 
 ### Environment variables
 
