@@ -1,5 +1,6 @@
 """Require the same jfrog-cli version in all tracked mise configurations."""
 
+import re
 import subprocess
 import sys
 import tomllib
@@ -12,9 +13,24 @@ def main():
     ).decode().split("\0")
     pins = {}
     for name in filter(None, paths):
-        with Path(name).open("rb") as config:
-            version = tomllib.load(config).get("tools", {}).get("jfrog-cli")
+        content = Path(name).read_text(encoding="utf-8")
+        version = tomllib.loads(content).get("tools", {}).get("jfrog-cli")
         if version is not None:
+            sections = re.findall(r"(?:^|\n)\[tools\][^\[]*", content)
+            matches = [
+                match
+                for section in sections
+                for match in re.findall(
+                    r"(?:^|\n)[ \t]*jfrog-cli[ \t]*=[ \t]*[\"'](\d+\.\d+\.\d+)[\"']",
+                    section,
+                )
+            ]
+            if not isinstance(version, str) or matches != [version]:
+                print(
+                    f"{name}: use jfrog-cli = \"X.Y.Z\" in [tools] so Renovate can update it.",
+                    file=sys.stderr,
+                )
+                return 1
             pins[name] = version
 
     if not pins:

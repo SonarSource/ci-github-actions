@@ -21,7 +21,7 @@ repos:
     hooks:
       - id: jfrog-cli-version
         name: Check jfrog-cli version consistency
-        entry: python3 .github/scripts/check_jfrog_cli_version.py
+        entry: mise exec -- python3 .github/scripts/check_jfrog_cli_version.py
         language: system
         pass_filenames: false
         always_run: true
