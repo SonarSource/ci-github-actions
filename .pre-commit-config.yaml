@@ -19,6 +19,12 @@ repos:
         args: [--strict, --config-file=.yamllint.yaml]
   - repo: local
     hooks:
+      - id: jfrog-cli-version
+        name: Check jfrog-cli version consistency
+        entry: python3 .github/scripts/check_jfrog_cli_version.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: shellcheck
         name: shellcheck
         description: Static analysis of shell scripts (mise installed shellcheck)
