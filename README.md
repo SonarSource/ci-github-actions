@@ -1836,8 +1836,7 @@ The GitHub status check is named `repox-${GITHUB_REF_NAME}`.
 > automatically reuses that job's build number, no manual wiring through job outputs/`env:` is needed. Since v2 this reuse is
 > coordinated through [Git References](#git-references).
 
-When the pinned JFrog CLI version is already on the `PATH`, for example when `promote` is called several times in the same job, the
-mise installation is skipped.
+When `promote` is called several times in the same job, the mise installation is done by the first call only.
 
 ### Requirements
 
