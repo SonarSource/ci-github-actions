@@ -17,20 +17,10 @@
   ],
   "mise": {
     "managerFilePatterns": [
-      "/(^|/)public-sync/mise/mise\\.toml$/",
-      "/(^|/)mise(?:\\.local)?\\.toml$/"
+      "/(^|/)public-sync/mise/mise\\.toml$/"
     ]
   },
   "packageRules": [
-    {
-      "matchManagers": [
-        "mise"
-      ],
-      "matchDepNames": [
-        "jfrog-cli"
-      ],
-      "enabled": false
-    },
     {
       "matchManagers": [
         "custom.regex"
@@ -50,12 +40,14 @@
         "/(^|/)mise(?:\\.local)?\\.toml$/"
       ],
       "matchStrings": [
+        "(?:^|\\n)\\[tools\\][^\\[]*",
         "(?:^|\\n)[ \\t]*jfrog-cli[ \\t]*=[ \\t]*[\"'](?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']"
       ],
       "depNameTemplate": "jfrog-cli",
       "packageNameTemplate": "jfrog/jfrog-cli",
       "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v(?<version>.*)$"
+      "extractVersionTemplate": "^v(?<version>.*)$",
+      "matchStringsStrategy": "recursive"
     }
   ]
 }
