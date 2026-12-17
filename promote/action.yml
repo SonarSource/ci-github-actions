@@ -57,7 +57,17 @@ runs:
       with:
         secrets: |
           development/github/token/{REPO_OWNER_NAME_DASH}-promotion token | GITHUB_TOKEN;
+    - name: Check JFrog CLI
+      id: jfrog-cli
+      shell: bash
+      run: |
+        expected_version=$(tr -d '\r' < "$ACTION_PATH_PROMOTE/mise.local.toml" | sed -n 's/^jfrog-cli = "\(.*\)"$/\1/p')
+        if [[ "$(jf --version 2>/dev/null)" == "jf version $expected_version" ]]; then
+          echo "JFrog CLI $expected_version is already installed, mise installation skipped."
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        fi
     - uses: step-security/mise-action@a225bbd7c202ddf57dd76dff22bb7992f6314173 # v5.1.2
+      if: steps.jfrog-cli.outputs.installed != 'true'
       with:
         version: 2026.10.17
     - name: Promote artifacts
