@@ -7,7 +7,7 @@ inputs:
     description: jfrog-cli version pinned by this "ref"
     required: true
   mode:
-    description: "'flag' for PR #408 (PROMOTE_MISE_INSTALLED=true), 'path' for the follow-up (PROMOTE_MISE_INSTALLED=<action path>)"
+    description: 'flag: PR #408 (PROMOTE_MISE_INSTALLED=true), path: the follow-up (PROMOTE_MISE_INSTALLED=<action path>)'
     required: true
 outputs:
   mise-ran:
