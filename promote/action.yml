@@ -57,14 +57,19 @@ runs:
       with:
         secrets: |
           development/github/token/{REPO_OWNER_NAME_DASH}-promotion token | GITHUB_TOKEN;
+    # The flag holds the action path, which includes the ref: a later call of the same ref skips mise, another ref installs its own pins.
+    - name: Check mise installation
+      if: env.PROMOTE_MISE_INSTALLED == env.ACTION_PATH_PROMOTE
+      shell: bash
+      run: echo "mise already installed by an earlier call of this promote action, installation skipped."
     - uses: step-security/mise-action@a225bbd7c202ddf57dd76dff22bb7992f6314173 # v5.1.2
-      if: env.PROMOTE_MISE_INSTALLED != 'true'
+      if: env.PROMOTE_MISE_INSTALLED != env.ACTION_PATH_PROMOTE
       with:
         version: 2026.10.17
     - name: Flag mise as installed
-      if: env.PROMOTE_MISE_INSTALLED != 'true'
+      if: env.PROMOTE_MISE_INSTALLED != env.ACTION_PATH_PROMOTE
       shell: bash
-      run: echo "PROMOTE_MISE_INSTALLED=true" >> "$GITHUB_ENV"
+      run: echo "PROMOTE_MISE_INSTALLED=$ACTION_PATH_PROMOTE" >> "$GITHUB_ENV"
     - name: Promote artifacts
       shell: bash
       env:
