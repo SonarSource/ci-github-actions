@@ -1836,7 +1836,7 @@ The GitHub status check is named `repox-${GITHUB_REF_NAME}`.
 > automatically reuses that job's build number, no manual wiring through job outputs/`env:` is needed. Since v2 this reuse is
 > coordinated through [Git References](#git-references).
 
-When `promote` is called several times in the same job, the mise installation is done by the first call only.
+When the same `promote` version is called several times in the same job, the mise installation is done by the first call only.
 
 ### Requirements
 

@@ -1,0 +1,62 @@
+---
+# TEMPORARY (NET-5437 review): compares the promote mise skip flag of PR #408 ('flag') with the follow-up ('path').
+# Each job asserts the desired behavior: the second call runs with the JFrog CLI pinned by its own ref.
+name: Test promote mise skip
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  same-ref:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [flag, path]
+    runs-on: sonar-xs
+    permissions:
+      contents: read
+    steps:
+      - id: first
+        uses: SonarSource/ci-github-actions/.github/test-actions/promote-mise-skip@victor/NET-5437-promote-mise-flag-per-ref
+        with:
+          jf-version: 2.115.0
+          mode: ${{ matrix.mode }}
+      - id: second
+        uses: SonarSource/ci-github-actions/.github/test-actions/promote-mise-skip@victor/NET-5437-promote-mise-flag-per-ref
+        with:
+          jf-version: 2.115.0
+          mode: ${{ matrix.mode }}
+      - name: Assert the second call skips mise and keeps jf 2.115.0
+        run: |
+          set -x
+          [[ "${{ steps.first.outputs.mise-ran }}" == true ]]
+          [[ "${{ steps.first.outputs.jf-version }}" == "jf version 2.115.0" ]]
+          [[ "${{ steps.second.outputs.mise-ran }}" == false ]]
+          [[ "${{ steps.second.outputs.jf-version }}" == "jf version 2.115.0" ]]
+
+  two-refs:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [flag, path]
+    runs-on: sonar-xs
+    permissions:
+      contents: read
+    steps:
+      - id: first
+        uses: SonarSource/ci-github-actions/.github/test-actions/promote-mise-skip@victor/NET-5437-promote-mise-flag-per-ref
+        with:
+          jf-version: 2.115.0
+          mode: ${{ matrix.mode }}
+      - id: second
+        uses: SonarSource/ci-github-actions/.github/test-actions/promote-mise-skip@a38f20fa8bdcfd7f8fa517d2753a8ad107a3aeca
+        with:
+          jf-version: 2.130.0
+          mode: ${{ matrix.mode }}
+      - name: Assert the second call installs its own jf 2.130.0
+        run: |
+          set -x
+          [[ "${{ steps.first.outputs.mise-ran }}" == true ]]
+          [[ "${{ steps.first.outputs.jf-version }}" == "jf version 2.115.0" ]]
+          [[ "${{ steps.second.outputs.mise-ran }}" == true ]]
+          [[ "${{ steps.second.outputs.jf-version }}" == "jf version 2.130.0" ]]

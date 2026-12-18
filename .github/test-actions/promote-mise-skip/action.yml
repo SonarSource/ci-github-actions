@@ -1,0 +1,70 @@
+---
+# TEMPORARY (NET-5437 review): replica of the mise steps of promote/action.yml, to compare the skip flags of PR #408 and its follow-up.
+name: Test promote mise skip
+description: Replica of the promote mise steps, with the jf pin as an input to emulate two promote refs pinning different versions
+inputs:
+  jf-version:
+    description: jfrog-cli version pinned by this "ref"
+    required: true
+  mode:
+    description: 'flag: PR #408 (PROMOTE_MISE_INSTALLED=true), path: the follow-up (PROMOTE_MISE_INSTALLED=<action path>)'
+    required: true
+outputs:
+  mise-ran:
+    description: Whether the mise step ran
+    value: ${{ steps.report.outputs.mise-ran }}
+  jf-version:
+    description: Output of jf --version after the mise step
+    value: ${{ steps.report.outputs.jf-version }}
+runs:
+  using: composite
+  steps:
+    - name: Set local action paths
+      shell: bash
+      run: |
+        ACTION_PATH_PROMOTE="${{ github.action_path }}"
+        echo "ACTION_PATH_PROMOTE=$ACTION_PATH_PROMOTE"
+        echo "ACTION_PATH_PROMOTE=$ACTION_PATH_PROMOTE" >> "$GITHUB_ENV"
+    - name: Set build parameters
+      shell: bash
+      env:
+        JF_VERSION: ${{ inputs.jf-version }}
+      run: |
+        # promote copies $ACTION_PATH_PROMOTE/mise.local.toml; written inline here so the pin checker ignores it
+        printf '[tools]\njfrog-cli = "%s"\n' "$JF_VERSION" > mise.local.toml
+        cat mise.local.toml
+        echo "PROMOTE_MISE_INSTALLED=${PROMOTE_MISE_INSTALLED-<unset>}"
+    - name: Check mise installation
+      if: inputs.mode == 'path' && env.PROMOTE_MISE_INSTALLED == env.ACTION_PATH_PROMOTE
+      shell: bash
+      run: echo "mise already installed by an earlier call of this promote action, installation skipped."
+    - uses: step-security/mise-action@a225bbd7c202ddf57dd76dff22bb7992f6314173 # v5.1.2
+      id: mise
+      if: (inputs.mode == 'flag' && env.PROMOTE_MISE_INSTALLED != 'true') ||
+        (inputs.mode == 'path' && env.PROMOTE_MISE_INSTALLED != env.ACTION_PATH_PROMOTE)
+      with:
+        version: 2026.10.17
+    - name: Flag mise as installed
+      if: (inputs.mode == 'flag' && env.PROMOTE_MISE_INSTALLED != 'true') ||
+        (inputs.mode == 'path' && env.PROMOTE_MISE_INSTALLED != env.ACTION_PATH_PROMOTE)
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        if [[ "$MODE" == flag ]]; then
+          echo "PROMOTE_MISE_INSTALLED=true" >> "$GITHUB_ENV"
+        else
+          echo "PROMOTE_MISE_INSTALLED=$ACTION_PATH_PROMOTE" >> "$GITHUB_ENV"
+        fi
+    - name: Report
+      id: report
+      shell: bash
+      env:
+        MISE_OUTCOME: ${{ steps.mise.outcome }}
+      run: |
+        echo "mise step outcome: $MISE_OUTCOME"
+        echo "jf resolved to: $(command -v jf || echo '<none>')"
+        jf_version=$(jf --version 2>&1 || true)
+        echo "jf --version: $jf_version"
+        echo "mise-ran=$([[ "$MISE_OUTCOME" == success ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        echo "jf-version=$jf_version" >> "$GITHUB_OUTPUT"
