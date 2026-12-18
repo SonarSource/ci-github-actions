@@ -23,14 +23,14 @@ runs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: SonarSource/mise-action-wrapper@de7d81e8857e26f7070351ca6fea2fa0346e4f51 # 2.2.1
+    - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
       env:
         MISE_CEILING_PATHS: ${{ github.action_path }}
       with:
         version: 2026.11.16
         working_directory: ${{ github.action_path }}/mise
         cache_key_prefix: public-sync
-    - uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+    - uses: SonarSource/vault-action-wrapper@20728776e291b4027acb3618091a31fa15c61a30 # 3.9.0
       id: secrets
       with:
         secrets: |
