@@ -1,5 +1,5 @@
 [tools]
-jfrog-cli = "2.137.0"
+jfrog-cli = "2.138.1"
 jq = "1.8.1"
 
 [env]
