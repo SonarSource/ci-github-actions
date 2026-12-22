@@ -18,12 +18,6 @@ Mock gh
     echo "gh $*"
 End
 
-Mock git
-  if [[ "$*" == *"push"* ]]; then
-    [[ -z "${GH_UNLOCK_CALLS_FILE:-}" ]] || echo 1 >>"$GH_UNLOCK_CALLS_FILE"
-  fi
-End
-
 remove_build_number_file() {
   rm -f "$BUILD_NUMBER_FILE"
   return 0
@@ -153,6 +147,7 @@ Describe 'get_build_number.sh'
       case "$*" in
         *matching-refs/build-runs/*) ;;
         *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+        *.node_id*) echo R_node ;;
         *'--method POST'*) exit 1 ;;
         *git/commits/*) echo cccccccccccccccccccccccccccccccccccccccc ;;
         *) exit 1 ;;
@@ -189,27 +184,77 @@ Describe 'get_build_number.sh'
     The path "$METADATA_ATTEMPTS_FILE" should be file
   End
 
-  It 'releases the lock through the configured GitHub server URL'
-    export GITHUB_SERVER_URL="https://github.example.com"
-    export GIT_PUSH_CALLS_FILE="${TEMP_DIR}/git-push-calls"
-    rm -f "$GIT_PUSH_CALLS_FILE"
-    Mock git
-      echo "$*" >>"$GIT_PUSH_CALLS_FILE"
-    End
+  It 'fails before acquiring a lock when the repository node ID cannot be resolved'
+    export GH_POST_CALLS_FILE="${TEMP_DIR}/gh_post_calls_node_id.txt"
+    rm -f "$GH_POST_CALLS_FILE"
     Mock gh
       case "$*" in
         *matching-refs/build-runs/*) ;;
         *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
-        *matching-refs/build-number/*) echo refs/build-number/5 ;;
+        *.node_id*) exit 1 ;;
+        *'--method POST'*) echo "$*" >>"$GH_POST_CALLS_FILE" ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be failure
+    The output should include '::group::Get build number'
+    The stderr should include 'Could not resolve the repository node ID'
+    The path "$GH_POST_CALLS_FILE" should not be file
+  End
+
+  It 'fails before acquiring a lock when the repository node ID is empty'
+    export GH_POST_CALLS_FILE="${TEMP_DIR}/gh_post_calls_empty_node_id.txt"
+    rm -f "$GH_POST_CALLS_FILE"
+    Mock gh
+      case "$*" in
+        *matching-refs/build-runs/*) ;;
+        *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+        *.node_id*) ;;
+        *'--method POST'*) echo "$*" >>"$GH_POST_CALLS_FILE" ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be failure
+    The output should include '::group::Get build number'
+    The stderr should include 'Could not resolve the repository node ID'
+    The path "$GH_POST_CALLS_FILE" should not be file
+  End
+
+  It 'releases the lock once, after writing the run marker and before deleting superseded refs'
+    export CALLS_FILE="${TEMP_DIR}/ordered-calls"
+    rm -f "$CALLS_FILE"
+    Mock gh
+      case "$*" in
+        *graphql*)
+          [[ "$*" == *"repositoryId=R_node"* && "$*" == *"name=refs/build-number-lock/global"* &&
+            "$*" == *"beforeOid=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"* &&
+            "$*" == *"afterOid=0000000000000000000000000000000000000000"* ]] || exit 1
+          echo unlock >>"$CALLS_FILE" ;;
+        *matching-refs/build-runs/*) ;;
+        *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+        *.node_id*) echo R_node ;;
+        *matching-refs/build-number/*) printf 'refs/build-number/4\nrefs/build-number/5\n' ;;
         *'--method POST'*git/commits*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
         *git/commits/*) echo cccccccccccccccccccccccccccccccccccccccc ;;
-        *) echo "gh $*" ;;
+        *ref=refs/build-number-lock/global*) echo lock >>"$CALLS_FILE" ;;
+        *ref=refs/build-number/*) echo claim >>"$CALLS_FILE" ;;
+        *ref=refs/build-runs/*) echo marker >>"$CALLS_FILE" ;;
+        *'--method DELETE'*refs/build-number/4) echo "delete 4" >>"$CALLS_FILE" ;;
+        *'--method DELETE'*refs/build-number/5) echo "delete 5" >>"$CALLS_FILE" ;;
+        *) exit 1 ;;
       esac
     End
     When run script get-build-number/get_build_number.sh
     The status should be success
     The output should include "Claimed build number 6"
-    The contents of file "$GIT_PUSH_CALLS_FILE" should include "https://github.example.com/my org/my-repo.git"
+    The contents of file "$CALLS_FILE" should equal "lock
+claim
+marker
+unlock
+delete 4
+delete 5"
   End
 
   It 'should claim build number 1 and warn when there are no build-number refs and no migration token'
@@ -333,6 +378,25 @@ Describe 'get_build_number.sh'
     The contents of file "$BUILD_NUMBER_FILE" should equal "6"
   End
 
+  It 'should not warn when a concurrent claim already deleted the superseded build-number ref'
+    Mock gh
+      case "$*" in
+        *git/commits*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        *matching-refs/build-runs/*) ;;
+        *matching-refs/build-number/*) echo refs/build-number/5 ;;
+        *'--method DELETE'*)
+          echo 'gh: Reference does not exist (HTTP 422)' >&2
+          exit 1 ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be success
+    The output should include "Claimed build number 6"
+    The stderr should equal ""
+    The contents of file "$BUILD_NUMBER_FILE" should equal "6"
+  End
+
   It 'should fail immediately if the candidate build-number ref unexpectedly already exists while holding the lock'
     Mock gh
       if [[ "$*" == *"/git/commits"* ]]; then
@@ -444,7 +508,7 @@ Describe 'get_build_number.sh'
       elif [[ "$*" == *"ref=refs/build-number/"* ]]; then
         echo '{"message":"Internal Server Error"}' >&2
         exit 1
-      elif [[ "$*" == *"--method DELETE"* && "$*" == *"build-number-lock"* ]]; then
+      elif [[ "$*" == *"graphql"* && "$*" == *"build-number-lock"* ]]; then
         echo "1" >>"$GH_UNLOCK_CALLS_FILE"
         echo "gh $*"
       else
@@ -653,6 +717,10 @@ Describe 'owner-aware lock recovery'
 
   Mock gh
     case "$*" in
+      *graphql*)
+        echo "$*" >>"$RECOVERY_CALLS"
+        [[ "$LOCK_KIND" != competing && "$LOCK_KIND" != cleanup-replaced ]] || exit 1 ;;
+      *.node_id*) echo R_node ;;
       *matching-refs/build-runs/*) ;;
       *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
       *git/commits/dddddddddddddddddddddddddddddddddddddddd*)
@@ -694,12 +762,6 @@ Describe 'owner-aware lock recovery'
       *) ;;
     esac
   End
-  Mock git
-    if [[ "$*" == *push* ]]; then
-      echo "$*" >>"$RECOVERY_CALLS"
-      [[ "$LOCK_KIND" != competing && "$LOCK_KIND" != cleanup-replaced ]]
-    fi
-  End
 
   It 'recovers an expired completed owner and preserves claim and marker behavior'
     export LOCK_KIND=stale
@@ -707,8 +769,8 @@ Describe 'owner-aware lock recovery'
     The status should be success
     The output should include 'Claimed build number 6'
     The contents of file "$BUILD_NUMBER_FILE" should equal 6
-    The contents of file "$RECOVERY_CALLS" should include '--force-with-lease=refs/build-number-lock/global:cccccccccccccccccccccccccccccccccccccccc'
-    The contents of file "$RECOVERY_CALLS" should include '--force-with-lease=refs/build-number-lock/global:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    The contents of file "$RECOVERY_CALLS" should include 'beforeOid=cccccccccccccccccccccccccccccccccccccccc'
+    The contents of file "$RECOVERY_CALLS" should include 'beforeOid=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   End
 
   It 'leaves a replacement lock intact when normal cleanup loses its lease'
@@ -717,7 +779,7 @@ Describe 'owner-aware lock recovery'
     The status should be success
     The output should include 'Claimed build number 6'
     The stderr should include 'Could not conditionally delete'
-    The contents of file "$RECOVERY_CALLS" should include '--force-with-lease=refs/build-number-lock/global:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    The contents of file "$RECOVERY_CALLS" should include 'beforeOid=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     The contents of file "$BUILD_NUMBER_FILE" should equal 6
   End
 
@@ -749,7 +811,7 @@ metadata"
     The output should include 'Claimed build number 6'
     The contents of file "$METADATA_CALLS" should equal "metadata
 metadata"
-    The contents of file "$RECOVERY_CALLS" should include '--force-with-lease=refs/build-number-lock/global:dddddddddddddddddddddddddddddddddddddddd'
+    The contents of file "$RECOVERY_CALLS" should include 'beforeOid=dddddddddddddddddddddddddddddddddddddddd'
   End
 
   Context "metadata eligibility"
