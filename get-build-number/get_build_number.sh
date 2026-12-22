@@ -194,8 +194,10 @@ while true; do
   fi
 
   # Resolved before acquiring the lock, so that releasing it takes a single call.
-  if [[ -z "$REPOSITORY_NODE_ID" ]] &&
-    ! REPOSITORY_NODE_ID=$(gh api -H "$GH_API_VERSION_HEADER" "repos/${GITHUB_REPOSITORY}" --jq '.node_id'); then
+  if [[ -z "$REPOSITORY_NODE_ID" ]] && {
+    ! REPOSITORY_NODE_ID=$(gh api -H "$GH_API_VERSION_HEADER" "repos/${GITHUB_REPOSITORY}" --jq '.node_id // empty') ||
+      [[ -z "$REPOSITORY_NODE_ID" ]]
+  }; then
     echo "::error title=Build number claim failed::Could not resolve the repository node ID." >&2
     exit 1
   fi

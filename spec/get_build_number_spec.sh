@@ -203,6 +203,25 @@ Describe 'get_build_number.sh'
     The path "$GH_POST_CALLS_FILE" should not be file
   End
 
+  It 'fails before acquiring a lock when the repository node ID is empty'
+    export GH_POST_CALLS_FILE="${TEMP_DIR}/gh_post_calls_empty_node_id.txt"
+    rm -f "$GH_POST_CALLS_FILE"
+    Mock gh
+      case "$*" in
+        *matching-refs/build-runs/*) ;;
+        *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
+        *.node_id*) ;;
+        *'--method POST'*) echo "$*" >>"$GH_POST_CALLS_FILE" ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be failure
+    The output should include '::group::Get build number'
+    The stderr should include 'Could not resolve the repository node ID'
+    The path "$GH_POST_CALLS_FILE" should not be file
+  End
+
   It 'releases the lock once, after writing the run marker and before deleting superseded refs'
     export CALLS_FILE="${TEMP_DIR}/ordered-calls"
     rm -f "$CALLS_FILE"
@@ -701,6 +720,7 @@ Describe 'owner-aware lock recovery'
       *graphql*)
         echo "$*" >>"$RECOVERY_CALLS"
         [[ "$LOCK_KIND" != competing && "$LOCK_KIND" != cleanup-replaced ]] || exit 1 ;;
+      *.node_id*) echo R_node ;;
       *matching-refs/build-runs/*) ;;
       *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
       *git/commits/dddddddddddddddddddddddddddddddddddddddd*)
