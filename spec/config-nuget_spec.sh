@@ -2,7 +2,7 @@
 eval "$(shellspec - -c) exit 1"
 
 export GITHUB_ENV=/dev/null
-export ARTIFACTORY_URL="https://repox-internal.dev.sonar.build/artifactory"
+export ARTIFACTORY_URL="https://repox.dev.sonar.build/artifactory"
 export ARTIFACTORY_USERNAME="reader"
 export ARTIFACTORY_ACCESS_TOKEN="reader-token"
 export NUGET_CONFIG_FILES="NuGet.Config"
@@ -55,7 +55,7 @@ Describe 'export_credentials()'
   It 'exports the reader credentials for NuGet and other tools'
     When call export_credentials
     The status should be success
-    The contents of file "$GITHUB_ENV" should include "ARTIFACTORY_URL=https://repox-internal.dev.sonar.build/artifactory"
+    The contents of file "$GITHUB_ENV" should include "ARTIFACTORY_URL=https://repox.dev.sonar.build/artifactory"
     The contents of file "$GITHUB_ENV" should include "ARTIFACTORY_USERNAME=reader"
     The contents of file "$GITHUB_ENV" should include "ARTIFACTORY_ACCESS_TOKEN=reader-token"
     The contents of file "$GITHUB_ENV" should include "ARTIFACTORY_USER=reader"
@@ -71,9 +71,9 @@ Describe 'point_nuget_config()'
     write_nuget_config NuGet.Config
     When call point_nuget_config NuGet.Config
     The status should be success
-    The output should equal "Package sources of NuGet.Config now resolve through https://repox-internal.dev.sonar.build/artifactory"
-    The contents of file NuGet.Config should include 'value="https://repox-internal.dev.sonar.build/artifactory/api/nuget/v3/nuget/index.json"'
-    The contents of file NuGet.Config should include 'value="https://repox-internal.dev.sonar.build/artifactory/api/nuget/v3/sonarsource-nuget-releases/index.json"'
+    The output should equal "Package sources of NuGet.Config now resolve through https://repox.dev.sonar.build/artifactory"
+    The contents of file NuGet.Config should include 'value="https://repox.dev.sonar.build/artifactory/api/nuget/v3/nuget/index.json"'
+    The contents of file NuGet.Config should include 'value="https://repox.dev.sonar.build/artifactory/api/nuget/v3/sonarsource-nuget-releases/index.json"'
     The contents of file NuGet.Config should include 'serviceIndex="https://repox.jfrog.io/artifactory/api/nuget/v3/nuget/index.json"'
     The file NuGet.Config.bak should not be exist
   End
@@ -83,8 +83,26 @@ Describe 'point_nuget_config()'
     point_nuget_config NuGet.Config > /dev/null
     When call point_nuget_config NuGet.Config
     The status should be success
-    The output should equal "Package sources of NuGet.Config already resolve through https://repox-internal.dev.sonar.build/artifactory"
-    The contents of file NuGet.Config should include 'value="https://repox-internal.dev.sonar.build/artifactory/api/nuget/v3/nuget/index.json"'
+    The output should equal "Package sources of NuGet.Config already resolve through https://repox.dev.sonar.build/artifactory"
+    The contents of file NuGet.Config should include 'value="https://repox.dev.sonar.build/artifactory/api/nuget/v3/nuget/index.json"'
+  End
+
+  Describe 'explicit Edge URLs'
+    Parameters
+      https://repox.sonar.build
+      https://repox.dev.sonar.build
+      https://repox-internal.sonar.build
+      https://repox-internal.dev.sonar.build
+    End
+
+    It "accepts $1 without changing the selected host"
+      export ARTIFACTORY_URL="$1/artifactory"
+      write_nuget_config NuGet.Config
+      When call point_nuget_config NuGet.Config
+      The status should be success
+      The output should equal "Package sources of NuGet.Config now resolve through $ARTIFACTORY_URL"
+      The contents of file NuGet.Config should include "value=\"$ARTIFACTORY_URL/api/nuget/v3/nuget/index.json\""
+    End
   End
 
   It 'fails when the file does not exist'
@@ -113,8 +131,8 @@ Describe 'main()'
     When call main
     The status should be success
     The line 1 should equal "::group::Configure NuGet"
-    The line 2 should equal "Package sources of a/NuGet.Config now resolve through https://repox-internal.dev.sonar.build/artifactory"
-    The line 3 should equal "Package sources of b/nuget.config now resolve through https://repox-internal.dev.sonar.build/artifactory"
+    The line 2 should equal "Package sources of a/NuGet.Config now resolve through https://repox.dev.sonar.build/artifactory"
+    The line 3 should equal "Package sources of b/nuget.config now resolve through https://repox.dev.sonar.build/artifactory"
     The line 4 should equal "::endgroup::"
     The contents of file b/nuget.config should not include 'value="https://repox.jfrog.io/'
   End
@@ -126,8 +144,8 @@ Describe 'main()'
     export NUGET_CONFIG_FILES=$'its\\NuGet.config\nowner'"'"'s/NuGet.Config'
     When call main
     The status should be success
-    The line 2 should equal $'Package sources of its\\NuGet.config now resolve through https://repox-internal.dev.sonar.build/artifactory'
-    The line 3 should equal "Package sources of owner's/NuGet.Config now resolve through https://repox-internal.dev.sonar.build/artifactory"
+    The line 2 should equal $'Package sources of its\\NuGet.config now resolve through https://repox.dev.sonar.build/artifactory'
+    The line 3 should equal "Package sources of owner's/NuGet.Config now resolve through https://repox.dev.sonar.build/artifactory"
   End
 
   It 'leaves the files unchanged with SaaS Repox'

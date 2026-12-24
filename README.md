@@ -81,6 +81,11 @@ The `config-*` and `build-*` actions select the dependency resolve endpoint from
 
 The selected URL also determines the matching Vault server and reader-token engine.
 
+Use `https://repox.dev.sonar.build` to select the dev Edge. The production and dev Edge hosts replace
+`repox-internal.sonar.build` and `repox-internal.dev.sonar.build`. The new hosts serve the same content from the same Edge.
+Inside the AWS VPC, internal DNS keeps self-hosted runners on the private load balancer. Explicit `repox-url` values remain
+accepted, including the old hostnames, but consumers must update those overrides before the old hostnames are retired.
+
 - Deployment, publication, build info and promotion always use SaaS Repox (`https://repox.jfrog.io`): the Edge is read-only.
 - `repox.sonar.build` resolves to the Edge's internal load balancer from the SonarSource runner networks and to its public load
   balancer elsewhere, so the same URL works for runners, developer machines and committed lockfiles.
