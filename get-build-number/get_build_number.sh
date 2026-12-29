@@ -39,11 +39,12 @@ create_ref() {
 }
 
 # Succeeds if the ref is already gone: superseded refs are deleted outside the lock, so concurrent claims can target the same one.
+# GitHub reports that as a 422; the status is matched too, so as not to depend on the wording of the message.
 delete_ref() {
   local ref="$1"
   local response
   response=$(gh api --method DELETE -H "$GH_API_VERSION_HEADER" "${REFS_API_URL}/${ref}" 2>&1) ||
-    [[ "$response" == *"Reference does not exist"* ]]
+    [[ "$response" == *"Reference does not exist"* || "$response" == *"HTTP 422"* ]]
 }
 
 # Reports a fatal ref-creation failure, calling out the common "caller still has contents: read" cause by name instead of only
@@ -92,6 +93,7 @@ try_reuse_existing_claim() {
 HELD_LOCK=""
 REPOSITORY_NODE_ID=""
 LOCK_TARGET_SHA=""
+LOCK_DELETE_ERROR=""
 CACHED_LOCK_SHA=""
 CACHED_LOCK_MESSAGE=""
 OWNER_LOOKUP_WARNED=""
@@ -104,9 +106,21 @@ DELETE_REF_MUTATION='mutation($repositoryId: ID!, $name: GitRefname!, $beforeOid
 }'
 # beforeOid makes deletion conditional at the server, including races with other waiters. The REST API has no equivalent.
 delete_lock_if_unchanged() {
-  local expected_sha="$1"
-  gh api graphql -f "query=${DELETE_REF_MUTATION}" -f "repositoryId=${REPOSITORY_NODE_ID}" -f "name=refs/${NUMBER_LOCK_REF}" \
-    -f "beforeOid=${expected_sha}" -f "afterOid=${NULL_SHA}" >/dev/null 2>&1
+  local expected_sha="$1" status=0
+  LOCK_DELETE_ERROR=$(gh api graphql -f "query=${DELETE_REF_MUTATION}" -f "repositoryId=${REPOSITORY_NODE_ID}" -f "name=refs/${NUMBER_LOCK_REF}" \
+    -f "beforeOid=${expected_sha}" -f "afterOid=${NULL_SHA}" 2>&1 >/dev/null) || status=$?
+  LOCK_DELETE_ERROR="${LOCK_DELETE_ERROR//$'\n'/ }" # workflow commands are single-line
+  return "$status"
+}
+
+resolve_repository_node_id() {
+  local node_id_attempt
+  for node_id_attempt in 1 2 3; do
+    REPOSITORY_NODE_ID=$(gh api -H "$GH_API_VERSION_HEADER" "repos/${GITHUB_REPOSITORY}" --jq '.node_id // empty') &&
+      [[ -n "$REPOSITORY_NODE_ID" ]] && return 0
+    ((node_id_attempt < 3)) && sleep "$RETRY_INTERVAL_SECONDS"
+  done
+  return 1
 }
 
 create_lock_target() {
@@ -168,7 +182,7 @@ recover_abandoned_lock() {
 release_lock() {
   [[ -n "$HELD_LOCK" ]] || return 0
   delete_lock_if_unchanged "$HELD_LOCK" || echo "::warning title=Build number lock not released::Could not conditionally delete" \
-    "refs/${NUMBER_LOCK_REF}; it may have changed or require recovery by a later claim." >&2
+    "refs/${NUMBER_LOCK_REF}; it may have changed or require recovery by a later claim.${LOCK_DELETE_ERROR:+ Error: ${LOCK_DELETE_ERROR}}" >&2
   HELD_LOCK=""
 }
 trap release_lock EXIT
@@ -194,10 +208,7 @@ while true; do
   fi
 
   # Resolved before acquiring the lock, so that releasing it takes a single call.
-  if [[ -z "$REPOSITORY_NODE_ID" ]] && {
-    ! REPOSITORY_NODE_ID=$(gh api -H "$GH_API_VERSION_HEADER" "repos/${GITHUB_REPOSITORY}" --jq '.node_id // empty') ||
-      [[ -z "$REPOSITORY_NODE_ID" ]]
-  }; then
+  if [[ -z "$REPOSITORY_NODE_ID" ]] && ! resolve_repository_node_id; then
     echo "::error title=Build number claim failed::Could not resolve the repository node ID." >&2
     exit 1
   fi
@@ -228,7 +239,8 @@ while true; do
 
   if ((attempt >= LOCK_WAIT_MAX_ATTEMPTS)); then
     echo "::error title=Build number claim timed out::Waited ${LOCK_WAIT_MAX_ATTEMPTS} attempts for refs/${NUMBER_LOCK_REF} to" \
-      "be released; the job holding it may have failed before completing its claim. If no claim is genuinely in progress, the" \
+      "be released; the job holding it may have failed before completing its claim." \
+      "${LOCK_DELETE_ERROR:+Automatic recovery failed: ${LOCK_DELETE_ERROR}. }If no claim is genuinely in progress, the" \
       "lock leaked (e.g. a runner killed without running its cleanup) and blocks every claim in this repository until removed:" \
       "gh api --method DELETE ${REFS_API_URL}/${NUMBER_LOCK_REF}" >&2
     exit 1
@@ -303,7 +315,9 @@ if [[ -z "$MARKER_WRITTEN" ]]; then
 fi
 
 release_lock
+echo "${CANDIDATE}" >"$BUILD_NUMBER_FILE"
 
+# Best-effort cleanup, last: the number is already on disk, so an interruption here cannot lose it.
 if ((${#STALE_REFS[@]} > 0)); then
   for ref in "${STALE_REFS[@]}"; do
     delete_ref "$ref" || echo "::warning title=Stale build number ref not deleted::Failed to delete refs/${ref}; harmless, just" \
@@ -312,4 +326,3 @@ if ((${#STALE_REFS[@]} > 0)); then
 fi
 
 echo "::endgroup::"
-echo "${CANDIDATE}" >"$BUILD_NUMBER_FILE"

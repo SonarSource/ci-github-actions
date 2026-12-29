@@ -222,6 +222,74 @@ Describe 'get_build_number.sh'
     The path "$GH_POST_CALLS_FILE" should not be file
   End
 
+  It 'retries resolving the repository node ID after a failed and an empty response'
+    export NODE_ID_CALLS_FILE="${TEMP_DIR}/node-id-calls"
+    rm -f "$NODE_ID_CALLS_FILE"
+    Mock gh
+      case "$*" in
+        *.node_id*)
+          echo call >>"$NODE_ID_CALLS_FILE"
+          case "$(grep -c call "$NODE_ID_CALLS_FILE")" in
+            1) exit 1 ;;
+            2) ;;
+            *) echo R_node ;;
+          esac ;;
+        *graphql*) [[ "$*" == *"repositoryId=R_node"* ]] || exit 1 ;;
+        *git/commits*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        *matching-refs/build-runs/*) ;;
+        *matching-refs/build-number/*) echo refs/build-number/5 ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be success
+    The output should include "Claimed build number 6"
+    The stderr should equal ""
+    The contents of file "$NODE_ID_CALLS_FILE" should equal "call
+call
+call"
+  End
+
+  It 'reports why the lock could not be released, on a single line'
+    Mock gh
+      case "$*" in
+        *graphql*)
+          echo '{"errors":[]}'
+          printf 'gh: first error\nsecond error\n' >&2
+          exit 1 ;;
+        *git/commits*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        *matching-refs/build-runs/*) ;;
+        *matching-refs/build-number/*) echo refs/build-number/5 ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be success
+    The output should include "Claimed build number 6"
+    The stderr should include "::warning title=Build number lock not released::"
+    The stderr should include "Error: gh: first error second error"
+    The lines of stderr should eq 1
+    The contents of file "$BUILD_NUMBER_FILE" should equal "6"
+  End
+
+  It 'publishes the build number before deleting superseded refs'
+    export NUMBER_AT_DELETE_FILE="${TEMP_DIR}/number-at-delete"
+    rm -f "$NUMBER_AT_DELETE_FILE"
+    Mock gh
+      case "$*" in
+        *git/commits*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        *matching-refs/build-runs/*) ;;
+        *matching-refs/build-number/*) echo refs/build-number/5 ;;
+        *'--method DELETE'*) cat "$BUILD_NUMBER_FILE" >"$NUMBER_AT_DELETE_FILE" ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be success
+    The output should include "Claimed build number 6"
+    The contents of file "$NUMBER_AT_DELETE_FILE" should equal "6"
+  End
+
   It 'releases the lock once, after writing the run marker and before deleting superseded refs'
     export CALLS_FILE="${TEMP_DIR}/ordered-calls"
     rm -f "$CALLS_FILE"
@@ -366,6 +434,7 @@ delete 5"
       elif [[ "$*" == *"matching-refs/build-number/"* ]]; then
         echo 'refs/build-number/5'
       elif [[ "$*" == *"--method DELETE"* && "$*" == *"build-number/5"* ]]; then
+        echo 'gh: Server Error (HTTP 500)' >&2
         exit 1
       else
         echo "gh $*"
@@ -376,6 +445,24 @@ delete 5"
     The output should include "Claimed build number 6"
     The stderr should include "::warning title=Stale build number ref not deleted::Failed to delete refs/build-number/5"
     The contents of file "$BUILD_NUMBER_FILE" should equal "6"
+  End
+
+  It 'should not warn when GitHub words the missing superseded ref differently'
+    Mock gh
+      case "$*" in
+        *git/commits*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+        *matching-refs/build-runs/*) ;;
+        *matching-refs/build-number/*) echo refs/build-number/5 ;;
+        *'--method DELETE'*)
+          echo 'gh: No such ref (HTTP 422)' >&2
+          exit 1 ;;
+        *) echo "gh $*" ;;
+      esac
+    End
+    When run script get-build-number/get_build_number.sh
+    The status should be success
+    The output should include "Claimed build number 6"
+    The stderr should equal ""
   End
 
   It 'should not warn when a concurrent claim already deleted the superseded build-number ref'
@@ -719,7 +806,7 @@ Describe 'owner-aware lock recovery'
     case "$*" in
       *graphql*)
         echo "$*" >>"$RECOVERY_CALLS"
-        [[ "$LOCK_KIND" != competing && "$LOCK_KIND" != cleanup-replaced ]] || exit 1 ;;
+        [[ "$LOCK_KIND" != competing && "$LOCK_KIND" != cleanup-replaced ]] || { echo 'gh: lease lost' >&2; exit 1; } ;;
       *.node_id*) echo R_node ;;
       *matching-refs/build-runs/*) ;;
       *commits/HEAD*) echo bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ;;
@@ -812,6 +899,15 @@ metadata"
     The contents of file "$METADATA_CALLS" should equal "metadata
 metadata"
     The contents of file "$RECOVERY_CALLS" should include 'beforeOid=dddddddddddddddddddddddddddddddddddddddd'
+  End
+
+  It 'reports the last recovery error when the wait times out'
+    export LOCK_KIND=competing
+    When run script get-build-number/get_build_number.sh
+    The status should be failure
+    The output should include '::group::Get build number'
+    The stderr should include 'Automatic recovery failed: gh: lease lost.'
+    The lines of stderr should eq 1
   End
 
   Context "metadata eligibility"
