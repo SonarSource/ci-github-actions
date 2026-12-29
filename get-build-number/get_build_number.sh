@@ -1,12 +1,13 @@
 #!/bin/bash
 # Get the build number for a GitHub repository and save it to .build_number.txt, reusing one already claimed by this workflow run.
 #
-# refs/build-number/<N>: the atomic claim itself and the sole source of truth for uniqueness. Claiming a number and deleting the
-# one it superseded both happen while holding build-number-lock below.
+# refs/build-number/<N>: the atomic claim itself and the sole source of truth for uniqueness. Claiming a number happens while
+# holding build-number-lock below. Deleting the ones it superseded happens after releasing it: a claim only deletes numbers lower
+# than the one it just created, so the highest ref always survives and a deleted number can never be claimed again.
 # refs/build-runs/<run_id>/<N>: marker recording which number this workflow run claimed. Checked first, and lock-free, so reruns
 # and other jobs in the same run reuse it without ever touching build-number-lock.
 # refs/build-number-lock: exclusive, transient, repository-wide lock serializing every new claim, not just those within one run.
-# Released immediately after use (success or failure) via the trap below, not held for a run's lifetime.
+# Released as soon as the run marker is written, or via the trap below on failure, not held for a run's lifetime.
 #
 # Claims and run markers point at the default branch HEAD. The lock points at a unique metadata commit with the same tree.
 # PR merge commits can require workflows:write when used as ref targets, even with contents:write. The existing default branch
@@ -37,9 +38,13 @@ create_ref() {
   gh api --method POST -H "$GH_API_VERSION_HEADER" "$REFS_API_URL" -f "ref=refs/${ref}" -f "sha=${target_sha}" 2>&1
 }
 
+# Succeeds if the ref is already gone: superseded refs are deleted outside the lock, so concurrent claims can target the same one.
+# GitHub reports that as a 422; the status is matched too, so as not to depend on the wording of the message.
 delete_ref() {
   local ref="$1"
-  gh api --method DELETE -H "$GH_API_VERSION_HEADER" "${REFS_API_URL}/${ref}" >/dev/null 2>&1
+  local response
+  response=$(gh api --method DELETE -H "$GH_API_VERSION_HEADER" "${REFS_API_URL}/${ref}" 2>&1) ||
+    [[ "$response" == *"Reference does not exist"* || "$response" == *"HTTP 422"* ]]
 }
 
 # Reports a fatal ref-creation failure, calling out the common "caller still has contents: read" cause by name instead of only
@@ -85,25 +90,37 @@ try_reuse_existing_claim() {
   echo "${existing}" >"$BUILD_NUMBER_FILE"
 }
 
-# Git's expected-object lease makes deletion conditional at the server, including races with other waiters.
-# A private empty repository avoids depending on a caller checkout or changing its Git authentication.
-LOCK_GIT_DIR=""
 HELD_LOCK=""
+REPOSITORY_NODE_ID=""
 LOCK_TARGET_SHA=""
+LOCK_DELETE_ERROR=""
 CACHED_LOCK_SHA=""
 CACHED_LOCK_MESSAGE=""
 OWNER_LOOKUP_WARNED=""
+NULL_SHA="0000000000000000000000000000000000000000"
+# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
+DELETE_REF_MUTATION='mutation($repositoryId: ID!, $name: GitRefname!, $beforeOid: GitObjectID!, $afterOid: GitObjectID!) {
+  updateRefs(input: {repositoryId: $repositoryId, refUpdates: [{name: $name, beforeOid: $beforeOid, afterOid: $afterOid}]}) {
+    clientMutationId
+  }
+}'
+# beforeOid makes deletion conditional at the server, including races with other waiters. The REST API has no equivalent.
 delete_lock_if_unchanged() {
-  local expected_sha="$1"
-  if [[ -z "$LOCK_GIT_DIR" ]]; then
-    LOCK_GIT_DIR=$(mktemp -d) || return 1
-    git init --bare "$LOCK_GIT_DIR" >/dev/null 2>&1 || return 1
-  fi
-  GIT_TERMINAL_PROMPT=0 git -C "$LOCK_GIT_DIR" \
-    -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-    -c http.followRedirects=false -c http.extraHeader= \
-    push --quiet --force-with-lease="refs/${NUMBER_LOCK_REF}:${expected_sha}" \
-    "${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}.git" ":refs/${NUMBER_LOCK_REF}" >/dev/null 2>&1
+  local expected_sha="$1" status=0
+  LOCK_DELETE_ERROR=$(gh api graphql -f "query=${DELETE_REF_MUTATION}" -f "repositoryId=${REPOSITORY_NODE_ID}" -f "name=refs/${NUMBER_LOCK_REF}" \
+    -f "beforeOid=${expected_sha}" -f "afterOid=${NULL_SHA}" 2>&1 >/dev/null) || status=$?
+  LOCK_DELETE_ERROR="${LOCK_DELETE_ERROR//$'\n'/ }" # workflow commands are single-line
+  return "$status"
+}
+
+resolve_repository_node_id() {
+  local node_id_attempt
+  for node_id_attempt in 1 2 3; do
+    REPOSITORY_NODE_ID=$(gh api -H "$GH_API_VERSION_HEADER" "repos/${GITHUB_REPOSITORY}" --jq '.node_id // empty') &&
+      [[ -n "$REPOSITORY_NODE_ID" ]] && return 0
+    ((node_id_attempt < 3)) && sleep "$RETRY_INTERVAL_SECONDS"
+  done
+  return 1
 }
 
 create_lock_target() {
@@ -163,11 +180,10 @@ recover_abandoned_lock() {
 }
 
 release_lock() {
-  if [[ -n "$HELD_LOCK" ]]; then
-    delete_lock_if_unchanged "$HELD_LOCK" || echo "::warning title=Build number lock not released::Could not conditionally delete" \
-      "refs/${NUMBER_LOCK_REF}; it may have changed or require recovery by a later claim." >&2
-  fi
-  [[ -z "$LOCK_GIT_DIR" ]] || rm -rf -- "$LOCK_GIT_DIR"
+  [[ -n "$HELD_LOCK" ]] || return 0
+  delete_lock_if_unchanged "$HELD_LOCK" || echo "::warning title=Build number lock not released::Could not conditionally delete" \
+    "refs/${NUMBER_LOCK_REF}; it may have changed or require recovery by a later claim.${LOCK_DELETE_ERROR:+ Error: ${LOCK_DELETE_ERROR}}" >&2
+  HELD_LOCK=""
 }
 trap release_lock EXIT
 
@@ -189,6 +205,12 @@ while true; do
       echo "::error title=Build number claim failed::The repository's default branch HEAD has no commit SHA." >&2
       exit 1
     fi
+  fi
+
+  # Resolved before acquiring the lock, so that releasing it takes a single call.
+  if [[ -z "$REPOSITORY_NODE_ID" ]] && ! resolve_repository_node_id; then
+    echo "::error title=Build number claim failed::Could not resolve the repository node ID." >&2
+    exit 1
   fi
 
   if [[ -z "$LOCK_TARGET_SHA" ]] && ! prepare_lock_target; then
@@ -217,7 +239,8 @@ while true; do
 
   if ((attempt >= LOCK_WAIT_MAX_ATTEMPTS)); then
     echo "::error title=Build number claim timed out::Waited ${LOCK_WAIT_MAX_ATTEMPTS} attempts for refs/${NUMBER_LOCK_REF} to" \
-      "be released; the job holding it may have failed before completing its claim. If no claim is genuinely in progress, the" \
+      "be released; the job holding it may have failed before completing its claim." \
+      "${LOCK_DELETE_ERROR:+Automatic recovery failed: ${LOCK_DELETE_ERROR}. }If no claim is genuinely in progress, the" \
       "lock leaked (e.g. a runner killed without running its cleanup) and blocks every claim in this repository until removed:" \
       "gh api --method DELETE ${REFS_API_URL}/${NUMBER_LOCK_REF}" >&2
     exit 1
@@ -278,13 +301,6 @@ if [[ "$CLAIM_STATUS" -ne 0 ]]; then
 fi
 echo "Claimed build number ${CANDIDATE} (refs/${NUMBER_NS}/${CANDIDATE})"
 
-if ((${#STALE_REFS[@]} > 0)); then
-  for ref in "${STALE_REFS[@]}"; do
-    delete_ref "$ref" || echo "::warning title=Stale build number ref not deleted::Failed to delete refs/${ref}; harmless, just" \
-      "clutter - a future claim will retry." >&2
-  done
-fi
-
 # Retried rather than a single attempt: a same-run job waiting on the lock reuses this marker as soon as it appears, so a
 # transient failure here - left unretried - would make it claim its own, second number for this run instead of waiting further.
 MARKER_WRITTEN=""
@@ -298,5 +314,15 @@ if [[ -z "$MARKER_WRITTEN" ]]; then
   exit 1
 fi
 
-echo "::endgroup::"
+release_lock
 echo "${CANDIDATE}" >"$BUILD_NUMBER_FILE"
+
+# Best-effort cleanup, last: the number is already on disk, so an interruption here cannot lose it.
+if ((${#STALE_REFS[@]} > 0)); then
+  for ref in "${STALE_REFS[@]}"; do
+    delete_ref "$ref" || echo "::warning title=Stale build number ref not deleted::Failed to delete refs/${ref}; harmless, just" \
+      "clutter - a future claim will retry." >&2
+  done
+fi
+
+echo "::endgroup::"
